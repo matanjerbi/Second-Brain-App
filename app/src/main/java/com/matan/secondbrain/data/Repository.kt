@@ -64,7 +64,7 @@ class Repository(
 
     // ---------- Saving ----------
 
-    suspend fun saveText(text: String, note: String = ""): Long {
+    suspend fun saveText(text: String, note: String = "", title: String = ""): Long {
         val body = text.trim()
         val type = Ingest.classifyText(body)
         val item = Item(
@@ -72,6 +72,8 @@ class Repository(
             text = body,
             url = Ingest.firstUrl(body),
             userNote = note.trim(),
+            title = title.trim(),
+            titleLocked = title.isNotBlank(),
             sensitive = Sensitive.detect(body + "\n" + note).isNotEmpty(),
             tags = if (type == ItemType.PHONE) "אנשים וטלפונים" else "",
         )
@@ -80,16 +82,16 @@ class Repository(
         return id
     }
 
-    suspend fun saveImage(uri: Uri, note: String = ""): Long? {
+    suspend fun saveImage(uri: Uri, note: String = "", title: String = ""): Long? {
         val file = withContext(Dispatchers.IO) { Ingest.copyToStorage(context, uri, "media", "jpg") } ?: return null
-        val id = dao.insert(Item(type = ItemType.IMAGE, imagePath = file.absolutePath, userNote = note.trim(), text = ""))
+        val id = dao.insert(Item(type = ItemType.IMAGE, imagePath = file.absolutePath, userNote = note.trim(), text = "", title = title.trim(), titleLocked = title.isNotBlank()))
         scope.launch { afterSave(id) }
         return id
     }
 
-    suspend fun saveAudio(uri: Uri, note: String = ""): Long? {
+    suspend fun saveAudio(uri: Uri, note: String = "", title: String = ""): Long? {
         val file = withContext(Dispatchers.IO) { Ingest.copyToStorage(context, uri, "audio", "m4a") } ?: return null
-        val id = dao.insert(Item(type = ItemType.AUDIO, audioPath = file.absolutePath, userNote = note.trim(), title = note.trim().take(80)))
+        val id = dao.insert(Item(type = ItemType.AUDIO, audioPath = file.absolutePath, userNote = note.trim(), title = title.trim().ifBlank { note.trim().take(80) }, titleLocked = title.isNotBlank()))
         scope.launch { afterSave(id) }
         return id
     }
@@ -98,7 +100,7 @@ class Repository(
         var item = dao.get(id) ?: return
         if (item.type == ItemType.LINK && item.url != null && item.title.isBlank()) {
             Ingest.fetchLinkMeta(item.url!!)?.let { meta ->
-                item = item.copy(title = meta.title, summary = item.summary.ifBlank { meta.description })
+                item = item.copy(title = if (item.titleLocked) item.title else meta.title, summary = item.summary.ifBlank { meta.description })
                 dao.update(item)
             }
         }
@@ -202,7 +204,7 @@ class Repository(
         fun list(key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         val ocr = o.optString("ocr_text").takeIf { it.isNotBlank() }
         return i.copy(
-            title = o.optString("title").takeIf { it.isNotBlank() } ?: i.title,
+            title = if (i.titleLocked) i.title else o.optString("title").takeIf { it.isNotBlank() } ?: i.title,
             summary = o.optString("summary").takeIf { it.isNotBlank() } ?: i.summary,
             keywords = Item.joinList(list("keywords")),
             tags = Item.joinList(i.tagList() + list("tags")),

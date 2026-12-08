@@ -240,7 +240,7 @@ private fun EditDialog(item: Item, onDismiss: () -> Unit, onSave: (Item) -> Unit
         },
         confirmButton = {
             TextButton(onClick = {
-                onSave(item.copy(title = title.trim(), text = text, tags = Item.joinList(tags.split(','))))
+                onSave(item.copy(title = title.trim(), titleLocked = if (title.trim() != item.title) title.isNotBlank() else item.titleLocked, text = text, tags = Item.joinList(tags.split(','))))
             }) { Text("שמור") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול") } },

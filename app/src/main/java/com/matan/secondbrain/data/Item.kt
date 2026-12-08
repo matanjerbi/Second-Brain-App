@@ -35,6 +35,8 @@ data class Item(
     val enrichedAt: Long? = null,
     val sensitive: Boolean = false,
     val source: String = "app",
+    /** True when the user typed the title, so link lookups and AI never replace it. */
+    val titleLocked: Boolean = false,
 ) {
     fun tagList(): List<String> = tags.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     fun keywordList(): List<String> = keywords.split("|").map { it.trim() }.filter { it.isNotEmpty() }

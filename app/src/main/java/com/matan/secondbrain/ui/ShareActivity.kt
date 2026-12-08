@@ -75,20 +75,19 @@ class ShareActivity : ComponentActivity() {
 
     private fun readShare(intent: Intent): Shared {
         val type = intent.type.orEmpty()
-        val text = listOfNotNull(
-            intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { s ->
-                // Many apps send the page title as the subject; keep it only when the text doesn't already contain it.
-                val body = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-                s.isNotBlank() && !body.contains(s)
-            },
-            intent.getStringExtra(Intent.EXTRA_TEXT),
-        ).joinToString("\n").trim()
+        val body = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
+        // Many apps (browsers, YouTube) send the page title as the subject: offer it as the title.
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
+            ?.takeIf { it.isNotBlank() && it != body && !body.startsWith(it) }
+            .orEmpty()
+        val text = body
         val streams: List<Uri> = when (intent.action) {
             Intent.ACTION_SEND_MULTIPLE -> parcelableList(intent)
             else -> listOfNotNull(parcelable(intent))
         }
         return Shared(
             text = text,
+            subject = subject,
             images = if (type.startsWith("image/")) streams else emptyList(),
             audio = if (type.startsWith("audio/")) streams.firstOrNull() else null,
         )
@@ -105,7 +104,7 @@ class ShareActivity : ComponentActivity() {
         else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)).orEmpty()
 }
 
-data class Shared(val text: String, val images: List<Uri>, val audio: Uri?) {
+data class Shared(val text: String, val images: List<Uri>, val audio: Uri?, val subject: String = "") {
     fun isEmpty() = text.isBlank() && images.isEmpty() && audio == null
 }
 
@@ -113,6 +112,7 @@ data class Shared(val text: String, val images: List<Uri>, val audio: Uri?) {
 private fun ShareSheet(repo: Repository, shared: Shared, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf(shared.subject) }
     var saving by remember { mutableStateOf(false) }
 
     Box(
@@ -168,6 +168,16 @@ private fun ShareSheet(repo: Repository, shared: Shared, onClose: () -> Unit) {
             }
 
             OutlinedTextField(
+                value = title, onValueChange = { title = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("כותרת (לא חובה)") },
+                placeholder = { Text(if (shared.images.isEmpty() && shared.audio == null) "אם תשאיר ריק, הכותרת תילקח מהקישור" else "למשל: תפריט של ראמן") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors(),
+            )
+
+            OutlinedTextField(
                 value = note, onValueChange = { note = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("הערה (לא חובה)") },
@@ -181,9 +191,9 @@ private fun ShareSheet(repo: Repository, shared: Shared, onClose: () -> Unit) {
                     saving = true
                     scope.launch {
                         when {
-                            shared.images.isNotEmpty() -> shared.images.forEach { repo.saveImage(it, listOf(note, shared.text).filter { s -> s.isNotBlank() }.joinToString("\n")) }
-                            shared.audio != null -> repo.saveAudio(shared.audio, listOf(note, shared.text).filter { s -> s.isNotBlank() }.joinToString("\n"))
-                            else -> repo.saveText(shared.text, note)
+                            shared.images.isNotEmpty() -> shared.images.forEach { repo.saveImage(it, listOf(note, shared.text).filter { s -> s.isNotBlank() }.joinToString("\n"), title) }
+                            shared.audio != null -> repo.saveAudio(shared.audio, listOf(note, shared.text).filter { s -> s.isNotBlank() }.joinToString("\n"), title)
+                            else -> repo.saveText(shared.text, note, title)
                         }
                         Toast.makeText(repo.appContext, "נשמר בזיכרון", Toast.LENGTH_SHORT).show()
                         onClose()

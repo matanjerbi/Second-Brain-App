@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 fun CaptureScreen(repo: Repository, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var title by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
     var images by remember { mutableStateOf(listOf<Uri>()) }
     var saving by remember { mutableStateOf(false) }
@@ -73,6 +74,16 @@ fun CaptureScreen(repo: Repository, onDone: () -> Unit) {
                 IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "חזרה") }
                 Text("מה לזכור?", style = MaterialTheme.typography.titleLarge)
             }
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("כותרת (לא חובה)") },
+                placeholder = { Text("למשל: פרונטו, ביסטרו איטלקי") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = fieldColors(),
+            )
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -103,8 +114,8 @@ fun CaptureScreen(repo: Repository, onDone: () -> Unit) {
                     saving = true
                     scope.launch {
                         val note = if (images.isNotEmpty()) text else ""
-                        if (images.isEmpty() && text.isNotBlank()) repo.saveText(text)
-                        images.forEach { repo.saveImage(it, note) }
+                        if (images.isEmpty() && text.isNotBlank()) repo.saveText(text, title = title)
+                        images.forEach { repo.saveImage(it, note, title) }
                         Toast.makeText(context, "נשמר בזיכרון", Toast.LENGTH_SHORT).show()
                         onDone()
                     }
