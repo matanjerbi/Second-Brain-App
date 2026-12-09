@@ -45,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -108,12 +110,19 @@ data class Shared(val text: String, val images: List<Uri>, val audio: Uri?, val 
     fun isEmpty() = text.isBlank() && images.isEmpty() && audio == null
 }
 
+/** The site name when the shared text is nothing but one link, otherwise null. */
+private fun soleLinkHost(text: String): String? {
+    if (!Regex("https?://\\S+", RegexOption.IGNORE_CASE).matches(text)) return null
+    return Uri.parse(text).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+}
+
 @Composable
 private fun ShareSheet(repo: Repository, shared: Shared, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
     var title by remember { mutableStateOf(shared.subject) }
     var saving by remember { mutableStateOf(false) }
+    val linkHost = remember(shared.text) { soleLinkHost(shared.text) }
 
     Box(
         Modifier
@@ -146,7 +155,8 @@ private fun ShareSheet(repo: Repository, shared: Shared, onClose: () -> Unit) {
                         shared.images.size > 1 -> "${shared.images.size} תמונות"
                         shared.images.size == 1 -> "תמונה"
                         shared.audio != null -> "הקלטה"
-                        else -> shared.text.lineSequence().firstOrNull().orEmpty()
+                        linkHost != null -> "קישור מ-$linkHost"
+                        else -> "טקסט"
                     }
                     Text(what, style = MaterialTheme.typography.labelMedium, color = Palette.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -162,7 +172,12 @@ private fun ShareSheet(repo: Repository, shared: Shared, onClose: () -> Unit) {
             } else if (shared.text.isNotBlank()) {
                 Text(
                     shared.text, maxLines = 5, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
+                    // A bare link reads left to right, otherwise its trailing slash jumps to the wrong side.
+                    style = if (linkHost != null) {
+                        MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Left)
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    },
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Surface).padding(14.dp),
                 )
             }

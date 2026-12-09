@@ -1,5 +1,6 @@
 package com.matan.secondbrain.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -62,7 +63,11 @@ private val type = Typography(
 @Composable
 fun SbpTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, typography = type) {
-        CompositionLocalProvider(LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
+        // Screens without a Scaffold/Surface (the share sheet) would otherwise fall back to black text.
+        CompositionLocalProvider(
+            LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl,
+            LocalContentColor provides Palette.Text,
+        ) {
             content()
         }
     }
